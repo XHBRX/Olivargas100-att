@@ -77,6 +77,16 @@ textarea{width:100%;min-height:260px;padding:12px;border:1px solid var(--beige2)
     <input id="search" placeholder="Buscar por nome ou perfume..." oninput="renderList()">
     <div class="list" id="list"></div>
   </section>
+  <section class="card" style="margin-top:18px">
+    <h2>Backup dos dados</h2>
+    <p style="margin:0 0 12px;font-size:13px;color:var(--mute)">Seus dados ficam salvos só neste navegador. Exporte um arquivo de backup com frequência e guarde no Google Drive, e-mail ou WhatsApp.</p>
+    <div class="actions" style="margin:0">
+      <button onclick="exportBackup()">Exportar vendas</button>
+      <button onclick="$('imp').click()">Importar vendas</button>
+      <input type="file" id="imp" accept=".json,application/json" class="hide" onchange="importBackup(event)">
+    </div>
+    <div id="bkinfo" style="margin-top:10px;font-size:12px;color:var(--mute)"></div>
+  </section>
 </div>
 <section class="card" id="detail"><div class="empty">Cadastre ou selecione uma venda para ver as parcelas.</div></section>
 </main>
@@ -211,7 +221,30 @@ function makePDF(){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([u],{type:'application/pdf'}));
   a.download='Olivargas - '+s.buyer.replace(/[^\w\u00C0-\u00FF ]/g,'').trim()+'.pdf';document.body.appendChild(a);a.click();a.remove();toast('PDF gerado!')}
 
-initDates();renderRows();renderList();
+function bkInfo(){let l='';try{l=localStorage.getItem(KEY+'_bk')||''}catch(e){}$('bkinfo').textContent=l?'Último backup exportado em '+l+'.':'Nenhum backup exportado ainda.'}
+function exportBackup(){
+  if(!sales.length)return toast('Não há vendas para exportar');
+  const d={app:'olivargas',versao:1,exportadoEm:new Date().toISOString(),vendas:sales};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));
+  a.download=`olivargas-backup-${todayISO()}.json`;document.body.appendChild(a);a.click();a.remove();
+  try{localStorage.setItem(KEY+'_bk',fd(todayISO()))}catch(e){}bkInfo();toast(sales.length+' venda(s) exportada(s)')}
+function validSale(s){return s&&typeof s.id==='string'&&typeof s.buyer==='string'&&Number.isFinite(s.total)&&Array.isArray(s.inst)&&s.inst.length>0&&s.inst.every(i=>i&&typeof i.due==='string'&&Number.isFinite(i.amount)&&Number.isFinite(i.paid))}
+function importBackup(ev){
+  const f=ev.target.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{
+    const d=JSON.parse(r.result);const arr=Array.isArray(d)?d:(d.vendas||d.sales);
+    if(!Array.isArray(arr))throw 0;const ok=arr.filter(validSale);if(!ok.length)throw 0;
+    const ids=new Set(sales.map(x=>x.id));const novas=ok.filter(x=>!ids.has(x.id));
+    novas.forEach(x=>{x.perfume=x.perfume||(x.items||[]).map(i=>i.name).join(', ');x.purchase=x.purchase||x.inst[0].due;x.first=x.first||x.inst[0].due});
+    sales=sales.concat(novas);save();refresh();
+    const dup=ok.length-novas.length;
+    alert(`${novas.length} venda(s) importada(s).`+(dup?`
+${dup} já existia(m) e foi(ram) mantida(s) como estava(m).`:'')+(arr.length>ok.length?`
+${arr.length-ok.length} registro(s) inválido(s) ignorado(s).`:''));
+  }catch(e){alert('Arquivo inválido. Escolha um backup exportado pela Calculadora Olivargas.')}
+  ev.target.value=''};
+  r.readAsText(f)}
+initDates();renderRows();renderList();bkInfo();
 </script>
 </body>
 </html>
